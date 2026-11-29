@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CampusFest Growth Center</title>
+<style>
+:root{--bg:#fff;--fg:#1d2433;--mu:#667085;--bd:#d9dde5;--ac:#1f5fbf;--cd:#f6f8fb;--ok:#18794e;--bad:#c0362c}
+@media(prefers-color-scheme:dark){:root{--bg:#14171d;--fg:#e8ecf3;--mu:#9aa4b5;--bd:#2c3340;--ac:#6ea8ff;--cd:#1c212b;--ok:#4cc38a;--bad:#ff7b72}}
+body{margin:0;font:14px system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+header,main{max-width:1100px;margin:auto;padding:12px 16px}h1{margin:0;font-size:22px}.mu{color:var(--mu)}
+nav button{padding:8px 14px;border:1px solid var(--bd);background:var(--cd);color:var(--fg);border-radius:6px;margin-right:6px;cursor:pointer}nav .on{background:var(--ac);color:#fff}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}.card{background:var(--cd);border:1px solid var(--bd);border-radius:8px;padding:12px}.card b{font-size:22px;display:block}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.w{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+.bar{height:20px;background:var(--ac);border-radius:4px;color:#fff;padding:0 8px;line-height:20px;margin:4px 0;white-space:nowrap}
+.bg{padding:2px 8px;border-radius:10px;font-weight:600;color:#fff}.Scale{background:var(--ok)}.Stop{background:var(--bad)}.Change{background:#b7791f}.Hold{background:#667085}
+input,select{padding:6px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--fg)}td input{width:84px}button.b{padding:7px 12px;border:0;border-radius:6px;background:var(--ac);color:#fff;cursor:pointer}
+#chat{height:340px;overflow:auto;border:1px solid var(--bd);border-radius:8px;padding:10px;margin:8px 0}.m{margin:6px 0;white-space:pre-wrap}.u{color:var(--ac)}h2{font-size:16px;margin:16px 0 6px}
+</style></head><body>
+<header><h1>CampusFest Growth Center</h1><div class="mu">Source: Attendee_Dataset.xlsx (synthetic, previous edition). Counts are FROM DATA; thresholds are ASSUMPTIONS. Edits save in this browser only.</div>
+<nav style="margin-top:10px"><button data-t="d" class="on">Dashboard</button><button data-t="e">Campaigns &amp; Tasks</button><button data-t="s">Scenarios &amp; Ideas</button><button data-t="a">AI Analyst</button><button data-t="f">Definitions</button></nav></header>
+<main><section id="d"></section><section id="e" hidden></section><section id="s" hidden></section>
+<section id="a" hidden><div id="mode" class="mu"></div><div id="chat"></div><div id="prop"></div>
+<div><input id="q" style="width:70%" placeholder="Ask: why are we behind? which channel should I cut?"> <button class="b" id="send">Ask</button></div>
+<details style="margin-top:8px"><summary>Optional: use Gemini (your own key, kept in memory only, never saved)</summary><input id="key" type="password" placeholder="Gemini API key"> <input id="model" value="gemini-2.5-flash"> <span class="mu">Edit the model name if it errors.</span></details></section>
+<section id="f" hidden><h2>Definitions</h2><p>Show rate = attended / confirmed. Cost per attendee = spend / attended registrants. Visitors = attended registrants + 125 walk-ins. Cleaning: duplicates removed by ID, external people only, latest registration status, attended = admitted and verified, counted once per person. Reach is not audience size.</p>
+<p><b>Decision rules (ASSUMPTIONS):</b> STOP if cost per attendee &gt; ₹300; CHANGE if show rate &lt; 70%; SCALE if cost per attendee ≤ ₹100 and the 95% lower bound of the show rate ≥ 80%; else HOLD.</p>
+<p><b>Not in the data:</b> revenue, venue capacity, market size, college-level breakdown. Scenario and simulation levers (efficiency, reminder lift, referral boost, venue capacity) are assumptions. Association is not proof of cause.</p></section></main>
+<script>
+const WALK=125,G={v:2200,r:3200,i:3600,s:300000},A={stop:300,chg:.7,scl:100,lb:.8};
+const ORIG=[["Campus Ambassadors",600,520,480,390,42000],["Paid Social",960,680,580,340,93000],["Creator Partners",490,350,290,175,59000],["College Partnerships",500,450,420,385,31000],["Student Referrals",410,350,320,275,19000],["Organic Search",290,250,225,195,14000],["Community Groups",250,200,185,165,16000]].map(x=>({n:x[0],i:x[1],r:x[2],c:x[3],a:x[4],s:x[5]}));
+const $=id=>document.getElementById(id),ld=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))||f}catch(e){return f}},sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const N=x=>x==null?'–':Math.round(x).toLocaleString('en-IN'),P=x=>x==null?'–':(x*100).toFixed(1)+'%';
+let data=ld('cf_d',JSON.parse(JSON.stringify(ORIG))),tasks=ld('cf_t',[]),pend=[],hist=[];
+const wl=(k,n)=>{if(!n)return 0;const z=1.96,p=k/n;return(p+z*z/(2*n)-z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n)))/(1+z*z/n)};
+const m=d=>({...d,i2r:d.i?d.r/d.i:null,r2c:d.r?d.c/d.r:null,sh:d.c?d.a/d.c:null,lb:wl(d.a,d.c),cpr:d.r?d.s/d.r:null,cpa:d.a?d.s/d.a:null});
+const rows=()=>data.map(m);
+const badge=x=>x.cpa==null||x.sh==null?'Hold':x.cpa>A.stop?'Stop':x.sh<A.chg?'Change':(x.cpa<=A.scl&&x.lb>=A.lb)?'Scale':'Hold';
+function totals(){const t=data.reduce((o,d)=>({i:o.i+d.i,r:o.r+d.r,c:o.c+d.c,a:o.a+d.a,s:o.s+d.s}),{i:0,r:0,c:0,a:0,s:0});t.v=t.a+WALK;return t}
+const find=s=>data.find(d=>d.n.toLowerCase().includes(String(s||'').toLowerCase()));
+const r3=o=>JSON.parse(JSON.stringify(o,(k,v)=>typeof v==='number'?Math.round(v*1000)/1000:v));
+function leaks(){const t=totals(),L=[['identified to registered',t.i-t.r],['registered to confirmed',t.r-t.c],['confirmed to attended',t.c-t.a]].sort((x,y)=>y[1]-x[1]);
+const ns=rows().map(x=>({campaign:x.n,no_shows:x.c-x.a,show_rate:x.sh})).sort((x,y)=>y.no_shows-x.no_shows);return{stages:L,top_campaigns:ns}}
+const TOOLS={
+get_funnel:({campaign})=>{if(campaign){const d=find(campaign);return d?r3(m(d)):{error:'campaign not found',available:data.map(x=>x.n)}}return r3({totals:totals(),walk_ins:WALK,campaigns:rows()})},
+compare_campaigns:({metric})=>{const M={cpa:'cpa',show:'sh',i2r:'i2r',r2c:'r2c',cpr:'cpr',attended:'a',spend:'s'},f=M[metric];if(!f)return{error:'unknown metric',allowed:Object.keys(M)};const lo=['cpa','cpr'].includes(metric);return r3(rows().map(x=>({campaign:x.n,[metric]:x[f]})).sort((x,y)=>lo?x[metric]-y[metric]:y[metric]-x[metric]))},
+targets_vs_actuals:()=>{const t=totals();return r3({visitors:{actual:t.v,goal:G.v},registrations:{actual:t.r,goal:G.r},identified:{actual:t.i,goal:G.i},spend:{actual:t.s,goal:G.s}})},
+find_bottleneck:()=>r3(leaks()),
+simulate_reallocation:({from,to,amount,efficiency})=>{const a=find(from),b=find(to),e=efficiency||.5;if(!a||!b)return{error:'campaign not found',available:data.map(x=>x.n)};if(amount>a.s)return{error:'amount exceeds source spend '+a.s};const x=m(a),y=m(b);if(!x.cpa||!y.cpa)return{error:'no attendees to price'};const lost=amount/x.cpa,gain=amount/(y.cpa/e);return r3({from:a.n,to:b.n,amount,attendees_lost:lost,attendees_gained:gain,net:gain-lost,assumption:'marginal efficiency '+e})},
+list_tasks:()=>tasks,
+propose_task:({title,owner,campaign,due})=>{pend.push({title:title||'Untitled',owner:owner||'',campaign:campaign||'',due:due||''});drawProp();return'Proposed. Waiting for the user to click Confirm.'}};
+const DECL=[{name:'get_funnel',description:'Funnel counts and rates for one campaign (name or part of it) or all campaigns plus totals',parameters:{type:'object',properties:{campaign:{type:'string'}}}},
+{name:'compare_campaigns',description:'Rank campaigns by metric: cpa, show, i2r, r2c, cpr, attended, spend',parameters:{type:'object',properties:{metric:{type:'string'}},required:['metric']}},
+{name:'targets_vs_actuals',description:'Revised goals versus current actuals'},{name:'find_bottleneck',description:'Where people are lost between stages and which campaigns have most no-shows'},
+{name:'simulate_reallocation',description:'What-if: move budget (INR) between two campaigns. efficiency 0-1 is an assumption',parameters:{type:'object',properties:{from:{type:'string'},to:{type:'string'},amount:{type:'number'},efficiency:{type:'number'}},required:['from','to','amount']}},
+{name:'list_tasks',description:'All tasks'},{name:'propose_task',description:'Propose a task for the user to confirm. Does not create it.',parameters:{type:'object',properties:{title:{type:'string'},owner:{type:'string'},campaign:{type:'string'},due:{type:'string'}},required:['title']}}];
+const SYS='You are the Growth Analyst in the CampusFest Growth Center. Answer ONLY from tool results; call tools for every number. Show key numbers. Label claims Fact, Assumption, or Not in the data. If the data cannot answer (revenue, student age, college, venue capacity) say what is missing; never guess. Use propose_task to suggest actions; you cannot create tasks. Association is not proof of cause. Be brief.';
+function offline(q){const s=q.toLowerCase();
+if(/revenue|profit|ticket|age\b|gender|which college|capacity|market size/.test(s))return'Not in the data: revenue, ticket price, student age or college, venue capacity and market size are not in the dataset. I can answer from funnel counts, spend and the goals.';
+if(/scenario|stretch|realistic|forecast|projection|project(ed)?\b|base case/.test(s)){const k=/stretch/.test(s)?'stretch':/base/.test(s)?'base':'realistic',x=TOOLS.run_scenario({scenario:k});return`Calculated (run_scenario, ${k}): ${N(x.visitors)} visitors vs goal ${N(x.goal)} (${x.gap_to_goal>=0?'+':''}${N(x.gap_to_goal)}), about ${N(x.cost_per_visitor)} rupees per visitor, ${P(x.capacity_used)} of the assumed capacity ${N(x.capacity_assumed)}.\nBy step: `+x.steps.map(y=>y.name+(y.delta!=null?' +'+y.delta:' '+y.total)).join('; ')+'.\nAssumption: lever sizes (reminder lift, referral boost, efficiency) are my assumptions, not data. Capacity is not in the data.'}
+if(/task/.test(s)&&/(list|show|what)/.test(s))return tasks.length?tasks.map(t=>`- ${t.title} (${t.owner||'no owner'}, ${t.st})`).join('\n'):'No tasks yet.';
+if(/propose|create|add|make/.test(s)&&/task|action|reminder/.test(s)){const c=leaks().top_campaigns[0];TOOLS.propose_task({title:'Pilot reminders for '+c.campaign+' confirmed registrants',campaign:c.campaign,owner:'',due:new Date(Date.now()+3*864e5).toISOString().slice(0,10)});return`Fact (find_bottleneck): ${c.campaign} has the most confirmed no-shows (${N(c.no_shows)}). I proposed a task below; click Confirm to save it.`}
+if(/behind|goal|target|short/.test(s)){const x=TOOLS.targets_vs_actuals(),l=leaks();return`Fact (targets_vs_actuals): visitors ${N(x.visitors.actual)} vs goal ${N(x.visitors.goal)}; registrations ${N(x.registrations.actual)} vs ${N(x.registrations.goal)}; identified ${N(x.identified.actual)} vs ${N(x.identified.goal)}; spend ₹${N(x.spend.actual)} of ₹${N(x.spend.goal)}.\nFact (find_bottleneck): largest loss is ${l.stages[0][0]} (${N(l.stages[0][1])} people).`}
+if(/bottleneck|leak|drop|lost|lose|no-?show/.test(s)){const l=leaks();return'Fact (find_bottleneck): '+l.stages.map(x=>`${x[0]}: ${N(x[1])} lost`).join('; ')+'.\nTop no-shows: '+l.top_campaigns.slice(0,3).map(x=>`${x.campaign} ${N(x.no_shows)} (show rate ${P(x.show_rate)})`).join('; ')+'.'}
+if(/cut|stop|worst|expensive|cost|cheap|best|scale/.test(s)){const r=TOOLS.compare_campaigns({metric:'cpa'});return'Fact (compare_campaigns, cost per attendee, best first): '+r.map(x=>`${x.campaign} ₹${N(x.cpa)}`).join('; ')+'.\nDecision badges: '+rows().map(x=>`${x.n} ${badge(x)}`).join('; ')+'. Thresholds are assumptions; association is not proof of cause.'}
+if(/move|shift|realloc|simulate/.test(s)){const x=TOOLS.simulate_reallocation({from:'Creator',to:'College',amount:30000,efficiency:.5});return`Assumption-based what-if (simulate_reallocation, default example): move ₹30,000 from ${x.from} to ${x.to}: about ${N(x.attendees_lost)} attendees lost, ${N(x.attendees_gained)} gained, net ${N(x.net)} (${x.assumption}).`}
+return'Offline mode understands: scenarios/stretch forecast, goals/behind, bottleneck, which channel to cut or scale, reallocation, task proposals, task list. Add a Gemini key below for open-ended questions.'}
+async function gem(q,key){hist.push({role:'user',parts:[{text:q}]});
+for(let n=0;n<5;n++){const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${$('model').value}:generateContent?key=${encodeURIComponent(key)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:SYS}]},contents:hist,tools:[{functionDeclarations:DECL}]})});
+const j=await r.json();if(!r.ok)throw new Error((j.error&&j.error.message)||r.status);const p=j.candidates&&j.candidates[0]&&j.candidates[0].content;if(!p)throw new Error('empty reply');hist.push(p);
+const cs=(p.parts||[]).filter(x=>x.functionCall);if(!cs.length)return(p.parts||[]).map(x=>x.text||'').join('');
+hist.push({role:'user',parts:cs.map(c=>({functionResponse:{name:c.functionCall.name,response:{result:TOOLS[c.functionCall.name]?TOOLS[c.functionCall.name](c.functionCall.args||{}):{error:'unknown tool'}}}}))})}
+return'Stopped after 5 tool rounds.'}
+function say(c,t){const d=document.createElement('div');d.className='m '+c;d.textContent=t;$('chat').appendChild(d);$('chat').scrollTop=1e9}
+function drawProp(){$('prop').innerHTML=pend.map((p,i)=>`<div class="card"><b style="font-size:14px">Proposed task: ${esc(p.title)}</b><div class="mu">${esc(p.owner)} ${esc(p.campaign)} ${esc(p.due)}</div><button class="b" data-ok="${i}">Confirm</button> <button data-no="${i}">Dismiss</button></div>`).join('')}
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function dash(){const t=totals(),R=rows(),K=(l,a,g,mo)=>`<div class="card"><div class="mu">${l}</div><b>${mo?'₹':''}${N(a)}</b><div class="${mo?'mu':a>=g?'ok':'bad'}">${a-g>=0?'+':''}${N(a-g)} vs goal ${mo?'₹':''}${N(g)}</div></div>`,L=leaks();
+const F=[['Identified',t.i],['Registered',t.r],['Confirmed',t.c],['Attended (registrants)',t.a]];
+return`<h2>Goals vs actuals</h2><div class="g">${K('Unique visitors (incl. 125 walk-ins)',t.v,G.v)}${K('Registrations',t.r,G.r)}${K('Identified people',t.i,G.i)}${K('Spend',t.s,G.s,1)}</div>
+<h2>Funnel</h2>${F.map(f=>`<div class="bar" style="width:${Math.max(8,f[1]/(t.i||1)*100)}%">${f[0]}: ${N(f[1])}</div>`).join('')}
+<h2>Campaigns and decisions</h2><div class="w"><table><tr><th>Campaign</th><th>Registered</th><th>Confirmed</th><th>Attended</th><th>Spend ₹</th><th>Ident→Reg</th><th>Reg→Conf</th><th>Show rate</th><th>Show low (95%)</th><th>₹/registration</th><th>₹/attendee</th><th>Decision</th></tr>
+${R.map(x=>`<tr><td>${esc(x.n)}</td><td>${N(x.r)}</td><td>${N(x.c)}</td><td>${N(x.a)}</td><td>${N(x.s)}</td><td>${P(x.i2r)}</td><td>${P(x.r2c)}</td><td>${P(x.sh)}</td><td>${P(x.lb)}</td><td>${N(x.cpr)}</td><td>${N(x.cpa)}</td><td><span class="bg ${badge(x)}">${badge(x)}</span></td></tr>`).join('')}</table></div>
+<h2>Bottleneck</h2><p>Largest loss: <b>${L.stages[0][0]}</b> (${N(L.stages[0][1])} people). Most confirmed no-shows: <b>${esc(L.top_campaigns[0].campaign)}</b> (${N(L.top_campaigns[0].no_shows)}, show rate ${P(L.top_campaigns[0].show_rate)}).</p>`}
+function edit(){return`<h2>Edit campaign data (saved; dashboard and analyst update)</h2><div class="w"><table><tr><th>Campaign</th><th>Identified</th><th>Registered</th><th>Confirmed</th><th>Attended</th><th>Spend ₹</th></tr>
+${data.map((d,i)=>`<tr><td>${esc(d.n)}</td>${['i','r','c','a','s'].map(k=>`<td><input type="number" min="0" data-x="${i}" data-k="${k}" value="${d[k]}"></td>`).join('')}</tr>`).join('')}</table></div><p><button class="b" id="reset">Reset to original data</button></p>
+<h2>Add a task</h2><p><input id="tt" placeholder="Task"> <input id="to" placeholder="Owner"> <select id="tc">${data.map(d=>`<option>${esc(d.n)}</option>`).join('')}</select> <input id="td" type="date" value="${new Date(Date.now()+3*864e5).toISOString().slice(0,10)}"> <button class="b" id="add">Add</button></p>
+<h2>Tasks</h2>${tasks.length?`<table>${tasks.map((t,i)=>`<tr><td>${esc(t.title)}</td><td>${esc(t.owner)}</td><td>${esc(t.campaign)}</td><td>${esc(t.due)}</td><td><select data-ts="${i}">${['todo','doing','done'].map(s=>`<option${t.st===s?' selected':''}>${s}</option>`).join('')}</select></td><td><button data-del="${i}">Delete</button></td></tr>`).join('')}</table>`:'<p class="mu">No tasks yet.</p>'}`}
+function render(){$('d').innerHTML=dash();$('e').innerHTML=edit();$('s').innerHTML=scen();$('mode').textContent=$('key')&&$('key').value?'Mode: Gemini with tools (answers computed from live data)':'Mode: offline tools (no AI key). Add a Gemini key below for open-ended questions.'}
+document.addEventListener('click',e=>{const t=e.target,d=t.dataset;
+if(d.t){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b===t));['d','e','s','a','f'].forEach(s=>$(s).hidden=s!==d.t);if(d.t==='a'||d.t==='s')render()}
+if(t.id==='sareset'){SA=JSON.parse(JSON.stringify(SA0));sv('cf_sa',SA);render()}
+if(t.id==='reset'){data=JSON.parse(JSON.stringify(ORIG));sv('cf_d',data);render()}
+if(t.id==='add'&&$('tt').value.trim()){tasks.push({title:$('tt').value.trim(),owner:$('to').value,campaign:$('tc').value,due:$('td').value,st:'todo'});sv('cf_t',tasks);render()}
+if(d.del!==undefined){tasks.splice(+d.del,1);sv('cf_t',tasks);render()}
+if(d.ok!==undefined){const p=pend.splice(+d.ok,1)[0];tasks.push({title:p.title,owner:p.owner,campaign:p.campaign,due:p.due,st:'todo'});sv('cf_t',tasks);drawProp();render();say('m','Task saved: '+p.title)}
+if(d.no!==undefined){pend.splice(+d.no,1);drawProp()}
+if(t.id==='send')ask()});
+document.addEventListener('change',e=>{const t=e.target,d=t.dataset;if(d.sa){const [a,b]=d.sa.split('.');const v=+t.value;if(b===undefined)SA[a]=Math.max(1,v||1);else SA[a][b]=Number.isFinite(v)?v:0;sv('cf_sa',SA);render()}if(d.k){data[+d.x][d.k]=Math.max(0,+t.value||0);sv('cf_d',data);render()}if(d.ts!==undefined){tasks[+d.ts].st=t.value;sv('cf_t',tasks)}});
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter')ask()});
+async function ask(){const q=$('q').value.trim();if(!q)return;$('q').value='';say('u','You: '+q);const k=$('key').value.trim();
+try{say('m',k?await gem(q,k):offline(q))}catch(err){say('m','Error: '+err.message+(k?' (check the key and model name)':''))}drawProp()}
+/* ===== Scenario model (port of scripts/model.py). Lever sizes are ASSUMPTIONS, editable and saved. ===== */
+const SA0={cap:3200,base:{shift:0,reward:0,eff:.85,cap:1.6,ref:0,sb:.65,sg:0,gate:0,walk:125},real:{shift:.4,reward:6000,eff:.85,cap:1.6,ref:.1,sb:.65,sg:.02,gate:0,walk:150},str:{shift:.6,reward:12000,eff:.75,cap:2,ref:.25,sb:.7,sg:.04,gate:.03,walk:200}};
+let SA=ld('cf_sa',JSON.parse(JSON.stringify(SA0)));
+const BADN=n=>/paid|creator/i.test(n);
+function alloc(p){const BUD=G.s,S0=data.reduce((a,d)=>a+d.s,0)||1,s=data.map(d=>d.s*BUD/S0),bad=data.map(d=>BADN(d.n));let pool=0;
+data.forEach((d,k)=>{if(bad[k]){pool+=s[k]*p.shift;s[k]*=1-p.shift}});
+const room=data.map((d,k)=>bad[k]?0:Math.max(d.s*p.cap-s[k],0)),w=data.map((d,k)=>bad[k]||!d.s?0:d.a/d.s),add=data.map(()=>0);let rem=Math.max(pool-p.reward,0);
+for(let it=0;it<10&&rem>=1;it++){const sh=w.map((x,k)=>room[k]-add[k]>1e-6?x:0),ts=sh.reduce((a,b)=>a+b,0);if(!ts)break;let used=0;sh.forEach((x,k)=>{const a=Math.min(rem*x/ts,room[k]-add[k]);add[k]+=a;used+=a});rem-=used}
+data.forEach((d,k)=>{s[k]+=add[k]});const lo=pool-p.reward-add.reduce((a,b)=>a+b,0),pi=data.findIndex(d=>/paid/i.test(d.n));if(pi>=0&&lo>0)s[pi]+=lo;return s}
+function runS(p){const s=alloc(p);let I=0,Rg=0,C=0,A=0;
+data.forEach((d,k)=>{const cpi=d.i?d.s/d.i:0,reg=d.i?d.r/d.i:0;let conf=d.r?d.c/d.r:0,sh=d.c?d.a/d.c:0;const ds=s[k]-d.s;let id=d.i+(cpi&&ds?ds/cpi*(ds>0?p.eff:1):0);if(/referral/i.test(d.n))id*=1+p.ref;
+if(BADN(d.n)){sh=Math.max(sh,p.sb);conf=Math.min(conf+p.gate,.95)}else sh=Math.min(sh+p.sg,.95);I+=id;Rg+=id*reg;C+=id*reg*conf;A+=id*reg*conf*sh});
+return{v:A+p.walk,i:I,r:Rg,c:C,a:A,walk:p.walk,cpv:G.s/(A+p.walk),spend:s}}
+function seqS(P){let p={shift:0,reward:0,eff:.85,cap:1.6,ref:0,sb:0,sg:0,gate:0,walk:125};const st=[['Last edition (actual)',totals().v,0],['Scale budget to ₹'+N(G.s),runS(p).v,0]];
+const add=(n,id,f)=>{f();st.push([n,runS(p).v,id])};
+add('Reallocate spend',1,()=>{p.shift=P.shift;p.cap=P.cap;p.eff=P.eff;p.reward=P.reward});add('Reminders + nudges',2,()=>{p.sb=P.sb;p.sg=P.sg});
+add('Commitment step',5,()=>{p.gate=P.gate});add('Referral incentive',3,()=>{p.ref=P.ref});add('Walk-in + waitlist',4,()=>{p.walk=P.walk});
+return st.map((x,k)=>({name:x[0],idea:x[2],total:Math.round(x[1]),delta:k?Math.round(x[1])-Math.round(st[k-1][1]):null}))}
+const SCN={base:'Base',real:'Realistic',str:'Stretch'};
+const ICE=[{id:1,n:'Reallocate spend to proven channels',I:9,C:8,E:8,sc:'Cost per registration ≤1.2x last edition',ch:'1.2-1.5x: hold tranche, change creative',st:'>1.5x or new-cohort show rate <75%: revert tranche'},
+{id:2,n:'Reminders for confirmed registrants',I:6,C:6,E:9,sc:'Paid/creator show rate ≥70% (or +8 pts vs holdout)',ch:'65-70%: keep, add phone calls',st:'<62% (noise of today): stop, try idea 5'},
+{id:3,n:'Referral incentive',I:6,C:5,E:7,sc:'≥0.3 registrations per advocate, cost <₹60 per registration',ch:'0.1-0.3: raise reward, simplify sharing',st:'<0.1 after 2 weeks or fraud flags >10%'},
+{id:4,n:'Walk-in + waitlist push',I:3,C:6,E:8,sc:'≥25% of waitlist attends, 75+ walk-ins per day',ch:'10-25%: add SMS, extend booth hours',st:'<10% and queue >20 min: stop'},
+{id:5,n:'Commitment step (paid/creator)',I:3,C:4,E:6,sc:'Show rate +10 pts, registrations lost <10%',ch:'+5-10 pts: lighter re-confirm only',st:'Net attendees below control'}];
+function scenAll(){const o={};Object.keys(SCN).forEach(k=>{const r=runS(SA[k]);o[k]={...r,steps:seqS(SA[k])}});return o}
+function scen(){const t=totals(),S=scenAll(),cap=SA.cap,row=(l,f,b)=>`<tr><td>${b?'<b>'+l+'</b>':l}</td><td>${f(null)}</td>${Object.keys(SCN).map(k=>`<td>${b?'<b>'+f(S[k])+'</b>':f(S[k])}</td>`).join('')}</tr>`;
+const tab=`<div class="w"><table><tr><th>Funnel</th><th>Last edition (FROM DATA)</th><th>Base</th><th>Realistic</th><th>Stretch</th></tr>
+${row('Budget ₹',r=>N(r?G.s:t.s))}${row('Identified',r=>N(r?r.i:t.i))}${row('Registered',r=>N(r?r.r:t.r))}${row('Confirmed',r=>N(r?r.c:t.c))}${row('Attended (registrants)',r=>N(r?r.a:t.a))}${row('Walk-ins',r=>N(r?r.walk:WALK))}
+${row('Total visitors',r=>N(r?r.v:t.v),1)}${row('₹ per visitor',r=>N(r?r.cpv:t.s/t.v))}${row('vs goal ('+N(G.v)+')',r=>{const v=r?r.v:t.v;return`<span class="${v>=G.v?'ok':'bad'}">${v>=G.v?'+':''}${N(v-G.v)}</span>`})}${row('Capacity used ('+N(cap)+', ASSUMPTION)',r=>P((r?r.v:t.v)/cap))}</table></div>`;
+const wf=k=>{const st=S[k].steps,mx=Math.max(...st.map(x=>x.total));return st.map(x=>`<div class="bar" style="width:${Math.max(10,x.total/mx*100)}%">${x.name}: ${N(x.total)}${x.delta!=null?' ('+(x.delta>=0?'+':'')+x.delta+')':''}</div>`).join('')};
+const alloc2=`<div class="w"><table><tr><th>Spend ₹ by campaign</th><th>Last edition</th><th>Realistic</th><th>Stretch</th></tr>${data.map((d,i)=>`<tr><td>${esc(d.n)}</td><td>${N(d.s)}</td><td>${N(S.real.spend[i])}</td><td>${N(S.str.spend[i])}</td></tr>`).join('')}</table></div>`;
+const AS=[['shift','Share of paid/creator spend moved'],['reward','Referral reward pool ₹'],['eff','Efficiency on added spend (0-1)'],['cap','Channel spend cap (x last edition)'],['ref','Referral volume boost'],['sb','Paid/creator show rate with reminders (0 = no change)'],['sg','Show-rate points added elsewhere'],['gate','Confirm-rate points added (commitment step)'],['walk','Walk-ins']];
+const inp=`<div class="w"><table><tr><th>Assumption (all ASSUMPTIONS)</th>${Object.values(SCN).map(x=>`<th>${x}</th>`).join('')}</tr>${AS.map(a=>`<tr><td>${a[1]}</td>${Object.keys(SCN).map(k=>`<td><input type="number" step="any" data-sa="${k}.${a[0]}" value="${SA[k][a[0]]}"></td>`).join('')}</tr>`).join('')}<tr><td>Venue capacity (unique visitors)</td><td colspan="3"><input type="number" data-sa="cap" value="${SA.cap}"> <button id="sareset">Reset assumptions</button></td></tr></table></div>`;
+const ic=ICE.map(x=>({...x,ice:(x.I+x.C+x.E)/3,inc:['real','str'].map(k=>(S[k].steps.find(y=>y.idea===x.id)||{}).delta)})).sort((a,b)=>b.ice-a.ice);
+const ideas=`<div class="w"><table><tr><th>Rank</th><th>Idea</th><th>I / C / E</th><th>ICE</th><th>+Visitors (real / stretch)</th><th style="text-align:left">SCALE if</th><th style="text-align:left">CHANGE if</th><th style="text-align:left">STOP if</th></tr>${ic.map((x,k)=>`<tr><td>${k+1}</td><td>${x.n}</td><td>${x.I} / ${x.C} / ${x.E}</td><td><b>${x.ice.toFixed(1)}</b></td><td>+${N(x.inc[0])} / +${N(x.inc[1])}</td><td style="text-align:left;white-space:normal">${x.sc}</td><td style="text-align:left;white-space:normal">${x.ch}</td><td style="text-align:left;white-space:normal">${x.st}</td></tr>`).join('')}</table></div>`;
+return`<h2>Scenario model (recalculates from the campaign data you edit)</h2><p class="mu">CALCULATED from last-edition funnel rates; lever sizes are ASSUMPTIONS. Budget is scaled to ₹${N(G.s)} first. Paid Social and Creator Partners are treated as the weak channels. Associations, not causation.</p>${tab}
+<h2>Realistic: how we get there (added in order, no double counting)</h2>${wf('real')}<h2>Stretch</h2>${wf('str')}<h2>Where the money moves</h2>${alloc2}
+<h2>Five ideas ranked by ICE (Impact + Confidence + Ease) / 3</h2>${ideas}<h2>Edit assumptions (saved in this browser)</h2>${inp}`}
+TOOLS.run_scenario=({scenario})=>{const m={base:'base',realistic:'real',real:'real',stretch:'str',str:'str'}[String(scenario||'realistic').toLowerCase()];if(!m)return{error:'scenario must be base, realistic or stretch'};const S=runS(SA[m]),st=seqS(SA[m]);
+return r3({scenario:m,visitors:S.v,goal:G.v,gap_to_goal:S.v-G.v,identified:S.i,registered:S.r,confirmed:S.c,attended_registrants:S.a,walk_ins:S.walk,cost_per_visitor:S.cpv,capacity_assumed:SA.cap,capacity_used:S.v/SA.cap,steps:st,assumptions:SA[m],note:'Lever sizes are assumptions; rates come from the current campaign data.'})};
+DECL.push({name:'run_scenario',description:'Forecast visitors for base, realistic or stretch scenario from current data and editable assumptions, with step-by-step contribution of each idea',parameters:{type:'object',properties:{scenario:{type:'string'}}}});
+
+render();
+</script></body></html>

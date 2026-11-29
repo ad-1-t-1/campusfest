@@ -1,0 +1,8 @@
+campaign_id,campaign_name,identified,registered,confirmed,attended,spend_inr,opted_out
+C01,Campus Ambassadors,600,520,480,390,42000,18
+C02,Paid Social,960,680,580,340,93000,117
+C03,Creator Partners,490,350,290,175,59000,43
+C04,College Partnerships,500,450,420,385,31000,16
+C05,Student Referrals,410,350,320,275,19000,14
+C06,Organic Search,290,250,225,195,14000,11
+C07,Community Groups,250,200,185,165,16000,10

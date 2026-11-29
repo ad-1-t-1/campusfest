@@ -1,0 +1,13 @@
+{
+  "removed_duplicates": {
+    "daily_dupes": 2,
+    "history_dupes": 4,
+    "checkin_dupes": 20
+  },
+  "external_people": 3625,
+  "external_registrations": 2800,
+  "attended_unique": 2050,
+  "attended_registrants": 1925,
+  "walk_ins": 125,
+  "total_spend_inr": 274000
+}
